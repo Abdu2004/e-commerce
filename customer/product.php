@@ -1,73 +1,91 @@
 <?php
+require_once __DIR__ . '/../config/db.php';
+require_once __DIR__ . '/../includes/functions.php';
+require_once __DIR__ . '/../includes/auth.php';
+require_once __DIR__ . '/../includes/settings_functions.php';
+require_once __DIR__ . '/../includes/storefront_functions.php';
+
+$slug = isset($_GET['slug']) ? sanitize($_GET['slug']) : '';
+if (!$slug) { redirect(BASE_URL . '/'); }
+
+$product = getProductBySlug($pdo, $slug);
+if (!$product) { redirect(BASE_URL . '/'); }
+
+$productImages = getProductImages($pdo, $product['id']);
+$flash = getFlash();
+
 require_once __DIR__ . '/../partials/storefront_header.php';
-
-$slug = trim($_GET['slug'] ?? '');
-$product = $slug ? getProductBySlug($pdo, $slug) : null;
-
-if (!$product) {
-    setFlash('error', 'Product not found.');
-    redirect(BASE_URL . '/index.php');
-}
-
-$gallery = getProductImages($pdo, $product['id']);
 ?>
 
-<div class="product-detail">
-    <div class="product-gallery">
-        <?php if (!empty($product['image']) && file_exists(__DIR__ . '/../uploads/' . $product['image'])): ?>
-            <img src="<?= BASE_URL ?>/uploads/<?= htmlspecialchars($product['image']) ?>" alt="<?= htmlspecialchars($product['name']) ?>" class="main-image">
-        <?php else: ?>
-            <div class="placeholder-image large"><i class="fa-solid fa-image"></i></div>
-        <?php endif; ?>
+<?php if ($flash): ?>
+    <div class="alert alert-<?= $flash['type'] ?>"><?= htmlspecialchars($flash['message']) ?></div>
+<?php endif; ?>
 
-        <?php if (!empty($gallery)): ?>
-            <div class="gallery-thumbs">
-                <?php foreach ($gallery as $img): ?>
-                    <img src="<?= BASE_URL ?>/uploads/<?= htmlspecialchars($img['image_path']) ?>" alt="">
-                <?php endforeach; ?>
-            </div>
+<div class="product-detail">
+    <div class="thumb">
+        <?php if ($product['image']): ?>
+            <img src="<?= BASE_URL ?>/uploads/<?= htmlspecialchars($product['image']) ?>" alt="<?= htmlspecialchars($product['name']) ?>">
+        <?php else: ?>
+            <i class="fa-solid fa-image"></i>
         <?php endif; ?>
     </div>
 
-    <div class="product-detail-info">
-        <span class="product-category"><?= htmlspecialchars($product['category_name']) ?></span>
-        <h1><?= htmlspecialchars($product['name']) ?></h1>
-        <div class="product-price large"><?= formatPrice($product['price']) ?></div>
-
-        <p class="stock-info">
-            <?php if ((int)$product['stock_qty'] > 0): ?>
-                <span class="in-stock"><i class="fa-solid fa-check-circle"></i> In stock (<?= (int)$product['stock_qty'] ?> available)</span>
-            <?php else: ?>
-                <span class="out-of-stock"><i class="fa-solid fa-times-circle"></i> Out of stock</span>
-            <?php endif; ?>
+    <div>
+        <p style="font-size: 0.82rem; color: var(--muted-foreground); margin: 0 0 6px;">
+            <a href="<?= BASE_URL ?>/customer/category.php?slug=<?= htmlspecialchars($product['category_slug']) ?>" style="color: var(--primary); text-decoration: none;">
+                <i class="fa-solid fa-tag"></i> <?= htmlspecialchars($product['category_name']) ?>
+            </a>
         </p>
+        <h1><?= htmlspecialchars($product['name']) ?></h1>
+        <p class="product-price large"><?= formatPrice($product['price']) ?></p>
 
-        <?php if (!empty($product['description'])): ?>
-            <div class="product-description">
-                <h3>Description</h3>
-                <p><?= nl2br(htmlspecialchars($product['description'])) ?></p>
+        <?php if ($product['stock_qty'] > 0): ?>
+            <p style="color: #16a34a; font-size: 0.88rem; font-weight: 500;">
+                <i class="fa-solid fa-check-circle"></i> In stock (<?= $product['stock_qty'] ?> available)
+            </p>
+        <?php else: ?>
+            <p style="color: #dc2626; font-size: 0.88rem; font-weight: 500;">
+                <i class="fa-solid fa-times-circle"></i> Out of stock
+            </p>
+        <?php endif; ?>
+
+        <?php if ($product['description']): ?>
+            <div class="description">
+                <h3 style="font-size: 0.9rem; margin: 16px 0 6px; color: var(--foreground);"><i class="fa-solid fa-info-circle"></i> Description</h3>
+                <?= nl2br(htmlspecialchars($product['description'])) ?>
             </div>
         <?php endif; ?>
 
-        <?php if ((int)$product['stock_qty'] > 0): ?>
+        <?php if ($product['stock_qty'] > 0): ?>
             <?php if (isLoggedIn()): ?>
-                <form action="<?= BASE_URL ?>/customer/add_to_cart.php" method="POST" class="add-to-cart-form">
-                    <input type="hidden" name="product_id" value="<?= (int)$product['id'] ?>">
-                    <label>
-                        Quantity
-                        <input type="number" name="quantity" value="1" min="1" max="<?= (int)$product['stock_qty'] ?>" required>
-                    </label>
-                    <button type="submit" class="btn-primary">
-                        <i class="fa-solid fa-cart-plus"></i> Add to Cart
+                <form method="POST" action="<?= BASE_URL ?>/customer/add_to_cart.php">
+                    <input type="hidden" name="product_id" value="<?= $product['id'] ?>">
+                    <label style="font-size: 0.85rem; color: var(--muted-foreground); font-weight: 500;">Quantity</label>
+                    <input type="number" name="quantity" value="1" min="1" max="<?= $product['stock_qty'] ?>">
+                    <button type="submit" class="btn">
+                        <i class="fa-solid fa-bag-shopping"></i> Add to Cart
                     </button>
                 </form>
             <?php else: ?>
-                <a href="<?= BASE_URL ?>/auth/login.php" class="btn-primary">
-                    <i class="fa-solid fa-right-to-bracket"></i> Login to purchase
-                </a>
+                <p style="margin-top: 16px;">
+                    <a href="<?= BASE_URL ?>/auth/login.php" class="btn">
+                        <i class="fa-solid fa-user"></i> Login to purchase
+                    </a>
+                </p>
             <?php endif; ?>
         <?php endif; ?>
     </div>
 </div>
+
+<?php if (!empty($productImages)): ?>
+    <h2><i class="fa-solid fa-images"></i> More Images</h2>
+    <div class="product-grid" style="grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));">
+        <?php foreach ($productImages as $img): ?>
+            <div style="border-radius: var(--radius); overflow: hidden; border: 1px solid var(--border);">
+                <img src="<?= BASE_URL ?>/uploads/<?= htmlspecialchars($img['image_path']) ?>" alt="Product image" style="width:100%; height: 150px; object-fit: cover;">
+            </div>
+        <?php endforeach; ?>
+    </div>
+<?php endif; ?>
 
 <?php require_once __DIR__ . '/../partials/storefront_footer.php'; ?>
